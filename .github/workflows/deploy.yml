@@ -41,7 +41,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build dashboard (le as planilhas via CSV publico, somente leitura)
+      - name: Install Google auth (conta de servico, so leitura)
+        run: pip install --quiet google-auth==2.38.0 requests==2.32.3
+
+      - name: Build dashboard (le as planilhas como conta de servico; sem o secret, pelo link publico)
+        env:
+          GOOGLE_SA_KEY: ${{ secrets.GOOGLE_SA_KEY }}
         run: python build/build.py --out dist/index.html
 
       - name: Add .nojekyll

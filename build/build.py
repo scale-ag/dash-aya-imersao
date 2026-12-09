@@ -341,8 +341,39 @@ FETCH_RETRIES = 3       # tentativas totais em caso de timeout/erro de rede no e
 FETCH_RETRY_DELAY = 15  # segundos entre tentativas (o Google Sheets às vezes trava a resposta)
 
 
+_SA_TOKEN: str | None = None
+
+
+def google_token() -> str | None:
+    """Token OAuth da CONTA DE SERVIÇO (secret GOOGLE_SA_KEY = JSON da chave) para ler
+    planilhas PRIVADAS compartilhadas com o e-mail da conta de serviço como Leitor.
+    Sem o secret, devolve None e a leitura segue pelo link público (comportamento antigo)."""
+    global _SA_TOKEN
+    if _SA_TOKEN is not None:
+        return _SA_TOKEN or None
+    _SA_TOKEN = ""
+    raw = os.environ.get("GOOGLE_SA_KEY", "").strip()
+    if not raw:
+        return None
+    try:
+        from google.oauth2 import service_account
+        from google.auth.transport.requests import Request
+        creds = service_account.Credentials.from_service_account_info(
+            json.loads(raw), scopes=["https://www.googleapis.com/auth/drive.readonly"])
+        creds.refresh(Request())
+        _SA_TOKEN = creds.token or ""
+        print(f"  [google] lendo planilhas como conta de serviço {creds.service_account_email}", file=sys.stderr)
+    except Exception as exc:   # sem derrubar: tenta o link público
+        print(f"  [google] AVISO: conta de serviço indisponível ({type(exc).__name__}: {exc}) — usando link público", file=sys.stderr)
+    return _SA_TOKEN or None
+
+
 def fetch_csv(url: str) -> list[list[str]]:
-    req = urllib.request.Request(url, headers={"User-Agent": "dash-aya-imersao-bot/1.0"})
+    headers = {"User-Agent": "dash-aya-imersao-bot/1.0"}
+    tok = google_token()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    req = urllib.request.Request(url, headers=headers)
     last_err: Exception | None = None
     for attempt in range(1, FETCH_RETRIES + 1):
         try:

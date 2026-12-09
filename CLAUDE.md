@@ -14,6 +14,9 @@
   Se o gid configurado não tiver o cabeçalho esperado, o build tenta a 1ª aba e,
   se ainda assim não achar, **falha** (o Pages mantém a última versão boa).
 - `TAX_FACTOR = 1.13806` (toggle "Imposto Meta" ligado por padrão).
+- **Acesso às planilhas:** se o secret `GOOGLE_SA_KEY` (JSON da chave de uma conta de serviço Google) existir, o build lê
+  as planilhas como essa conta (`google_token()` em `build.py`, escopo drive.readonly) — basta compartilhar cada planilha
+  com o e-mail da conta de serviço como **Leitor**, sem link público. Sem o secret, usa o link público.
 - O sandbox do agente costuma não alcançar `docs.google.com`; o runner do Actions alcança.
 
 ---
