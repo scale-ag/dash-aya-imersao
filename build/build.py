@@ -60,7 +60,7 @@ from datetime import datetime, timezone, timedelta
 # Planilha de Leads ("Imersao AYA - Inscricoes") — fonte principal (formulario da LP).
 # GID_LEADS = None -> le a 1a aba (a aba gid=0 desta planilha vem vazia; os dados
 # do Typeform estao na 1a aba).
-SPREADSHEET_ID_LEADS = "1Kjzuri6ftG0ih6_P5GPnJLJOXexXVUe9u77N1Hl5-XE"
+SPREADSHEET_ID_LEADS = "1Vf3eKzzMHbjlhclyBhFHsm0q3Do1ZglHgWsBH1liuZ0"   # "Importrange do Typeform" (espelho via IMPORTRANGE da planilha original "Imersão AYA - Inscrições", 1Kjzuri6…, que ficou privada em 09/12)
 GID_LEADS = None
 # Planilha de Queries do Meta Ads ("Mayara sansana - AYA"), aba "Queries | AYA".
 SPREADSHEET_ID_META = "1CNkrp663XYeyi6pEH3_nn_nkAzLfdVTQwE9VlCthen4"
