@@ -852,18 +852,18 @@ function renderRelatorio(){
 }
 
 /* colunas padrão das tabelas de heatmap por dia (ordem do template:
-   Data · Dia · Gasto · CPM · CTR · <etapa da LP> · conversão · Leads · CPL · Tx MQL · MQLs · CPMQL) */
+   Data · Dia · Gasto · CPM · CTR · CPC · <etapa da LP> · conversão · Leads · CPL · Tx MQL · MQLs · CPMQL) */
 const DAILY_COLS=[
   {key:'date',label:'Data',type:'date'},{key:'wd',label:'Dia',type:'dim',w:44},
   {key:'gasto',label:'Gasto',type:'brl',heat:'gasto'},{key:'cpm',label:'CPM',type:'brl'},
-  {key:'ctr',label:'CTR',type:'pct'},{key:'cr',label:'Connect',type:'pct'},
+  {key:'ctr',label:'CTR',type:'pct'},{key:'cpc',label:'CPC',type:'brl'},{key:'cr',label:'Connect',type:'pct'},
   {key:'convlp',label:'ConvLP',type:'pct'},
   {key:'leads',label:'Leads',type:'int',heat:'leads'},{key:'cpl',label:'CPL',type:'brl'},
   {key:'txmql',label:'Tx MQL',type:'pct'},{key:'mqls',label:'MQLs',type:'int',heat:'mqls'},{key:'cpmql',label:'CPMQL',type:'brl'},
 ];
 function dailyCells(x,d,isTotal){
   return {date:isTotal?null:x.d, wd:isTotal?'':weekday(x.d), gasto:d.gasto, cpm:d.cpm,
-    ctr:d.ctr, cr:d.cr, convlp:d.convlp, leads:x.leads, cpl:d.cpl,
+    ctr:d.ctr, cpc:d.cpc, cr:d.cr, convlp:d.convlp, leads:x.leads, cpl:d.cpl,
     txmql:d.txmql, mqls:x.mqls, cpmql:d.cpmql};
 }
 
@@ -894,14 +894,14 @@ function renderCaminhos(fL,fM){
   const order=['lp','form','ni'];
   const rows=order.filter(k=>agg[k]||k!=='ni').map(k=>{ const a=agg[k]||emptyAgg(), d=derive(a);
     const ni=k==='ni';   // gasto de conteúdo/seguidores + leads sem UTM: custos não se relacionam
-    return {k, cells:{cam:CAM_LABEL[k],gasto:d.gasto,cl:a.cl,pv:a.pv,leads:a.leads,cpl:ni?null:d.cpl,conv:ni?null:(a.cl?a.leads/a.cl:null),
+    return {k, cells:{cam:CAM_LABEL[k],gasto:d.gasto,cl:a.cl,cpc:d.cpc,pv:a.pv,leads:a.leads,cpl:ni?null:d.cpl,conv:ni?null:(a.cl?a.leads/a.cl:null),
       mqls:a.mqls,txmql:ni?null:d.txmql,cpmql:ni?null:d.cpmql,share:null,vend:null}}; });
   const tot=totals(fL,fM), td=derive(tot);
   rows.forEach(r=>{ r.cells.share=td.gasto?r.cells.gasto/td.gasto:null; });
   renderTable({id:'tCaminho', center:true, fit:true, rows,
-    total:{cam:null,gasto:td.gasto,cl:tot.cl,pv:tot.pv,leads:tot.leads,cpl:td.cpl,conv:tot.cl?tot.leads/tot.cl:null,mqls:tot.mqls,txmql:td.txmql,cpmql:td.cpmql,share:1,vend:null},
+    total:{cam:null,gasto:td.gasto,cl:tot.cl,cpc:td.cpc,pv:tot.pv,leads:tot.leads,cpl:td.cpl,conv:tot.cl?tot.leads/tot.cl:null,mqls:tot.mqls,txmql:td.txmql,cpmql:td.cpmql,share:1,vend:null},
     cols:[{key:'cam',label:'Caminho',type:'dim'},{key:'gasto',label:'Gasto',type:'brl'},{key:'share',label:'% da verba',type:'pct'},
-      {key:'cl',label:'Cliques',type:'int'},{key:'pv',label:'Page Views',type:'int'},{key:'leads',label:'Leads',type:'int'},
+      {key:'cl',label:'Cliques',type:'int'},{key:'cpc',label:'CPC',type:'brl'},{key:'pv',label:'Page Views',type:'int'},{key:'leads',label:'Leads',type:'int'},
       {key:'conv',label:'Leads ÷ Cliques',type:'pct'},{key:'cpl',label:'CPL',type:'brl'},{key:'mqls',label:'MQLs',type:'int'},
       {key:'txmql',label:'Tx MQL',type:'pct'},{key:'cpmql',label:'CPMQL',type:'brl'},{key:'vend',label:'Vendas',type:'int'}]});
   const nForm=(agg.form&&(agg.form.sp||agg.form.leads))?1:0;
@@ -928,13 +928,13 @@ function renderMeta(){
   // sem gasto não há CPL; sem lead o CPL é indefinido)
   const adAggM=buildAgg(fL,fM,'ad');
   const topCplRows=Object.entries(adAggM).filter(([,a])=>a.sp>0&&a.leads>0).map(([ad,a])=>{const d=derive(a);
-    return {k:ad, cells:{dim:ad,gasto:d.gasto,pv:a.pv,leads:a.leads,convlp:d.convlp,cpl:d.cpl,mqls:a.mqls,cpmql:d.cpmql}, _ord:d.cpl};})
+    return {k:ad, cells:{dim:ad,gasto:d.gasto,cpc:d.cpc,pv:a.pv,leads:a.leads,convlp:d.convlp,cpl:d.cpl,mqls:a.mqls,cpmql:d.cpmql}, _ord:d.cpl};})
     .sort((a,b)=>a._ord-b._ord).slice(0,10);
   // sem fit: largura automática por coluna + scroll horizontal dentro do próprio card
   renderTable({id:'mTopCpl', center:true,
     cols:[{key:'dim',label:'Anúncios',type:'dim',big:true},{key:'leads',label:'Leads',type:'int'},
       {key:'cpl',label:'CPL',type:'brl'},{key:'mqls',label:'MQLs',type:'int'},{key:'cpmql',label:'CPMQL',type:'brl'},
-      {key:'gasto',label:'Gasto',type:'brl'},{key:'pv',label:'Page Views',type:'int'},{key:'convlp',label:'ConvLP',type:'pct'}],
+      {key:'gasto',label:'Gasto',type:'brl'},{key:'cpc',label:'CPC',type:'brl'},{key:'pv',label:'Page Views',type:'int'},{key:'convlp',label:'ConvLP',type:'pct'}],
     rows:topCplRows});
 
   renderCaminhos(fL,fM);

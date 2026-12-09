@@ -93,7 +93,7 @@ Registro de meta: `{d,camp,adset,ad,sp,im,cl,rc,pv}`.
 ## Especificação funcional
 
 1. **Visão Geral** — funil (7 etapas); evolução diária (Leads/MQLs barras · Gasto · CPL · CPMQL)
-   + tabela diária com heatmap (`DAILY_COLS`: Data · Dia · Gasto · CPM · CTR · Connect · ConvLP ·
+   + tabela diária com heatmap (`DAILY_COLS`: Data · Dia · Gasto · CPM · CTR · CPC · Connect · ConvLP ·
    Leads · CPL · Tx MQL · MQLs · CPMQL); 10 KPIs secundários; 8 distribuições (faturamento
    com MQL em verde, conjunto, papel na empresa, desafio comercial, MQLs por anúncio/conjunto,
    origem, comportamento do faturamento em 12 meses).
