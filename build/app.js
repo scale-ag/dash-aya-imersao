@@ -70,29 +70,38 @@ function derive(a){
     convlp:a.pv?a.leads/a.pv:null,
     cpl:(a.leads&&a.sp>0)?g/a.leads:null,
     txmql:a.leads?a.mqls/a.leads:null,
-    cpmql:(a.mqls&&a.sp>0)?g/a.mqls:null};
+    cpmql:(a.mqls&&a.sp>0)?g/a.mqls:null,
+    vd:a.vd, rv:a.rv, roas:a.sp>0?a.rv/g:null, cac:(a.vd&&a.sp>0)?g/a.vd:null};
 }
-const emptyAgg=()=>({sp:0,im:0,rc:0,cl:0,pv:0,leads:0,mqls:0});
+/* vd=vendas de ingresso · rv=receita (planilha de vendas, ver renderVend/apply_vendas).
+   ROAS = receita ÷ gasto (com o toggle de imposto) · CAC = gasto ÷ vendas. */
+const emptyAgg=()=>({sp:0,im:0,rc:0,cl:0,pv:0,leads:0,mqls:0,vd:0,rv:0});
 function addMeta(a,r){ a.sp+=r.sp; a.im+=r.im; a.rc+=r.rc; a.cl+=r.cl; a.pv+=(r.pv||0); }
 function addLead(a,r){ a.leads+=1; a.mqls+=(r.q||0); }
-function buildAgg(fL,fM,dim){
+function addVenda(a,v){ a.vd+=1; a.rv+=(v.v||0); }
+function buildAgg(fL,fM,dim,fV){
   const m={};
   const get=k=>m[k]||(m[k]=emptyAgg());
   fM.forEach(r=>addMeta(get(r[dim]),r));
   fL.forEach(r=>addLead(get(r[dim]),r));
+  (fV||[]).forEach(v=>addVenda(get(v[dim]),v));
   return m;
 }
-function totals(fL,fM){
-  const t=emptyAgg(); fM.forEach(r=>addMeta(t,r)); fL.forEach(r=>addLead(t,r));
+function totals(fL,fM,fV){
+  const t=emptyAgg(); fM.forEach(r=>addMeta(t,r)); fL.forEach(r=>addLead(t,r)); (fV||[]).forEach(v=>addVenda(t,v));
   return t;
 }
-/* agregação diária do par (leads, mídia) */
-function daily(fL,fM){
+/* agregação diária do par (leads, mídia) + vendas */
+function daily(fL,fM,fV){
   const days={}; const g=d=>days[d]||(days[d]={d, ...emptyAgg()});
   fM.forEach(r=>{if(!r.d)return; addMeta(g(r.d),r);});
   fL.forEach(r=>{if(!r.d)return; addLead(g(r.d),r);});
+  (fV||[]).forEach(v=>{if(!v.d)return; addVenda(g(v.d),v);});
   return Object.values(days).sort((a,b)=>a.d<b.d?-1:1);
 }
+/* vendas do período (todas) · vendas do TRÁFEGO (aba Meta Ads) */
+const vendasActive=()=>(DATA.vendas_det||[]).filter(v=>dateActive(v.d));
+const roasf=v=>(v==null||!isFinite(v))?'-':num2f(v)+'x';
 
 
 /* ---------------- generic interactive table ---------------- */
@@ -308,7 +317,9 @@ function funnelSteps(t){
     ['Page Views', intf(t.pv), [['Connect Rate',pct(dv.cr)],['CPV',brl(dv.cpv)]]],
     ['Leads', intf(t.leads), [['CPL',brl(dv.cpl)],['ConvLP',pct(dv.convlp)]], false, 'hl-lead'],
     ['MQLs', intf(t.mqls), [['CPMQL',brl(dv.cpmql)],['Tx MQL',pct(dv.txmql)]], false, 'hl-mql'],
-  ];
+  ].concat((DATA.vendas_det||[]).length?[
+    ['Vendas', intf(t.vd), [['Receita',brl(t.rv)],['ROAS',roasf(dv.roas)],['CAC',brl(dv.cac)]], false, 'hl-fat'],
+  ]:[]);
 }
 
 /* ---------------- charts ---------------- */
@@ -524,11 +535,11 @@ function renderAlerts(id, fLpago, dd){
   el.innerHTML=out.length?`<div class="alerts"><div class="al-title">⚠ Alertas de dados</div>${out.map(t=>`<div class="al-item">${t}</div>`).join('')}</div>`:'';
 }
 function renderGeralCore(ids){
-  const fL=leadsActive(), fM=metaActive();
-  const t=totals(fL,fM), dv=derive(t), g=dv.gasto;
+  const fL=leadsActive(), fM=metaActive(), fV=vendasActive();
+  const t=totals(fL,fM,fV), dv=derive(t), g=dv.gasto;
   document.getElementById(ids.funnel).innerHTML=funnelHTML(funnelSteps(t)); fitFunnelValues();
   // ---- métricas secundárias (não repetem o funil) ----
-  const dd=daily(fL,fM), nDays=dd.length||1;
+  const dd=daily(fL,fM,fV), nDays=dd.length||1;
   const fLpago=fL.filter(l=>l.src==='meta'), nSocial=fL.length-fLpago.length;
   const adAgg=buildAgg(fLpago,fM,'ad');
   let topAd=null, bestAd=null, bestAdMql=null, nAdsAtivos=0;
@@ -860,11 +871,12 @@ const DAILY_COLS=[
   {key:'convlp',label:'ConvLP',type:'pct'},
   {key:'leads',label:'Leads',type:'int',heat:'leads'},{key:'cpl',label:'CPL',type:'brl'},
   {key:'txmql',label:'Tx MQL',type:'pct'},{key:'mqls',label:'MQLs',type:'int',heat:'mqls'},{key:'cpmql',label:'CPMQL',type:'brl'},
+  {key:'vd',label:'Vendas',type:'int'},{key:'roas',label:'ROAS',type:'num2'},
 ];
 function dailyCells(x,d,isTotal){
   return {date:isTotal?null:x.d, wd:isTotal?'':weekday(x.d), gasto:d.gasto, cpm:d.cpm,
     ctr:d.ctr, cpc:d.cpc, cr:d.cr, convlp:d.convlp, leads:x.leads, cpl:d.cpl,
-    txmql:d.txmql, mqls:x.mqls, cpmql:d.cpmql};
+    txmql:d.txmql, mqls:x.mqls, cpmql:d.cpmql, vd:x.vd, roas:d.roas};
 }
 
 /* ---------------- PAGE 2: Meta Ads ---------------- */
@@ -872,11 +884,11 @@ function dailyCells(x,d,isTotal){
    trafego-pago, src="meta") — os leads "social" (orgânicos) entram na Visão
    Geral, mas não têm campanha/anúncio para cruzar com o gasto. Filtro cruzado
    por Campanha/Conjunto/Anúncio. */
-function metaScope(ex){ let fL=leadsActive().filter(l=>l.src==='meta'), fM=metaActive();
-  if(ex!=='C'&&STATE.mSelC.size){ fL=fL.filter(r=>STATE.mSelC.has(r.camp)); fM=fM.filter(r=>STATE.mSelC.has(r.camp)); }
-  if(ex!=='A'&&STATE.mSelA.size){ fL=fL.filter(r=>STATE.mSelA.has(r.adset)); fM=fM.filter(r=>STATE.mSelA.has(r.adset)); }
-  if(ex!=='D'&&STATE.mSelAd.size){ fL=fL.filter(r=>STATE.mSelAd.has(r.ad)); fM=fM.filter(r=>STATE.mSelAd.has(r.ad)); }
-  return {fL,fM}; }
+function metaScope(ex){ let fL=leadsActive().filter(l=>l.src==='meta'), fM=metaActive(), fV=vendasActive().filter(v=>v.canal==='trafego');
+  if(ex!=='C'&&STATE.mSelC.size){ fL=fL.filter(r=>STATE.mSelC.has(r.camp)); fM=fM.filter(r=>STATE.mSelC.has(r.camp)); fV=fV.filter(r=>STATE.mSelC.has(r.camp)); }
+  if(ex!=='A'&&STATE.mSelA.size){ fL=fL.filter(r=>STATE.mSelA.has(r.adset)); fM=fM.filter(r=>STATE.mSelA.has(r.adset)); fV=fV.filter(r=>STATE.mSelA.has(r.adset)); }
+  if(ex!=='D'&&STATE.mSelAd.size){ fL=fL.filter(r=>STATE.mSelAd.has(r.ad)); fM=fM.filter(r=>STATE.mSelAd.has(r.ad)); fV=fV.filter(r=>STATE.mSelAd.has(r.ad)); }
+  return {fL,fM,fV}; }
 /* selecao multipla: Ctrl adiciona (OR) sem sumir as demais linhas; clique simples troca a ancora */
 function selDim(dim,key,ctrl){
   const sets={C:STATE.mSelC,A:STATE.mSelA,D:STATE.mSelAd}, s=sets[dim];
@@ -912,11 +924,11 @@ function renderCaminhos(fL,fM){
     +'Como o Caminho 2 não passa pela página, compare pelos custos (CPL/CPMQL) e por <b>Leads ÷ Cliques</b>, não por ConvLP. Em "Não identificado" os custos ficam "-": o gasto é da campanha de seguidores/conteúdo e os leads vieram sem UTM, então não se relacionam. Vendas por caminho entram quando houver a planilha do comercial.';
 }
 function renderMeta(){
-  const F=metaScope(null), fL=F.fL, fM=F.fM;   // KPIs, funil, graficos e tabela diaria
-  const t=totals(fL,fM);
+  const F=metaScope(null), fL=F.fL, fM=F.fM, fV=F.fV;   // KPIs, funil, graficos e tabela diaria (vendas = só tráfego)
+  const t=totals(fL,fM,fV);
   document.getElementById('metaFunnel').innerHTML=funnelHTML(funnelSteps(t)); fitFunnelValues();
 
-  const dMeta=daily(fL,fM);
+  const dMeta=daily(fL,fM,fV);
   comboChart('mCombo', dMeta);
   renderIndicadores(dMeta);
   // barras de leads por anúncio (top 10)
@@ -926,14 +938,15 @@ function renderMeta(){
   donutConv('mConvDonut', t.leads, t.pv);
   // Compilado dos Anúncios — menor CPL no topo (só anúncio com gasto E lead:
   // sem gasto não há CPL; sem lead o CPL é indefinido)
-  const adAggM=buildAgg(fL,fM,'ad');
+  const adAggM=buildAgg(fL,fM,'ad',fV);
   const topCplRows=Object.entries(adAggM).filter(([,a])=>a.sp>0&&a.leads>0).map(([ad,a])=>{const d=derive(a);
-    return {k:ad, cells:{dim:ad,gasto:d.gasto,cpc:d.cpc,pv:a.pv,leads:a.leads,convlp:d.convlp,cpl:d.cpl,mqls:a.mqls,cpmql:d.cpmql}, _ord:d.cpl};})
+    return {k:ad, cells:{dim:ad,vd:a.vd,roas:d.roas,gasto:d.gasto,cpc:d.cpc,pv:a.pv,leads:a.leads,convlp:d.convlp,cpl:d.cpl,mqls:a.mqls,cpmql:d.cpmql}, _ord:d.cpl};})
     .sort((a,b)=>a._ord-b._ord).slice(0,10);
   // sem fit: largura automática por coluna + scroll horizontal dentro do próprio card
   renderTable({id:'mTopCpl', center:true,
     cols:[{key:'dim',label:'Anúncios',type:'dim',big:true},{key:'leads',label:'Leads',type:'int'},
       {key:'cpl',label:'CPL',type:'brl'},{key:'mqls',label:'MQLs',type:'int'},{key:'cpmql',label:'CPMQL',type:'brl'},
+      {key:'vd',label:'Vendas',type:'int'},{key:'roas',label:'ROAS',type:'num2'},
       {key:'gasto',label:'Gasto',type:'brl'},{key:'cpc',label:'CPC',type:'brl'},{key:'pv',label:'Page Views',type:'int'},{key:'convlp',label:'ConvLP',type:'pct'}],
     rows:topCplRows});
 
@@ -959,22 +972,24 @@ function renderMeta(){
     {key:'convlp',label:'ConvLP',type:'pct'},
     {key:'leads',label:'Leads',type:'int'},{key:'cpl',label:'CPL',type:'brl'},
     {key:'txmql',label:'Tx MQL',type:'pct'},{key:'mqls',label:'MQLs',type:'int'},{key:'cpmql',label:'CPMQL',type:'brl'},
+    {key:'vd',label:'Vendas',type:'int'},{key:'rv',label:'Receita',type:'brl'},{key:'roas',label:'ROAS',type:'num2'},{key:'cac',label:'CAC',type:'brl'},
   ];
   const hcells=(k,a)=>{const d=derive(a);
     return {dim:k,gasto:d.gasto,im:a.im,cpm:d.cpm,rc:a.rc,freq:d.freq,cl:a.cl,ctr:d.ctr,cpc:d.cpc,
-      pv:a.pv,cr:d.cr,cpv:d.cpv,convlp:d.convlp,leads:a.leads,cpl:d.cpl,txmql:d.txmql,mqls:a.mqls,cpmql:d.cpmql};};
+      pv:a.pv,cr:d.cr,cpv:d.cpv,convlp:d.convlp,leads:a.leads,cpl:d.cpl,txmql:d.txmql,mqls:a.mqls,cpmql:d.cpmql,
+      vd:a.vd,rv:a.rv,roas:d.roas,cac:d.cac};};
   function hierRows(map){ return Object.entries(map).map(([k,a])=>({k, cells:hcells(k,a)})); }
   function totRowOf(tt){ return hcells(null,tt); }
   const Sc=metaScope('C'), Sa=metaScope('A'), Sd=metaScope('D');
-  const aggC=buildAgg(Sc.fL,Sc.fM,'camp'), aggA=buildAgg(Sa.fL,Sa.fM,'adset'), aggD=buildAgg(Sd.fL,Sd.fM,'ad');
+  const aggC=buildAgg(Sc.fL,Sc.fM,'camp',Sc.fV), aggA=buildAgg(Sa.fL,Sa.fM,'adset',Sa.fV), aggD=buildAgg(Sd.fL,Sd.fM,'ad',Sd.fV);
   // Tabelas hierárquicas: NÃO usam "fit" — a dimensão (campanha/conjunto/anúncio)
   // tem largura automática p/ caber o nome INTEIRO por padrão, nunca quebra linha,
   // é redimensionável (arrastar borda) e 2 cliques na borda auto-ajusta (Sheets/Looker).
-  renderTable({id:'tCamp', cols:hcols.map((c,i)=>i===0?{...c,label:'Campanha'}:c), rows:hierRows(aggC), total:totRowOf(totals(Sc.fL,Sc.fM)),
+  renderTable({id:'tCamp', cols:hcols.map((c,i)=>i===0?{...c,label:'Campanha'}:c), rows:hierRows(aggC), total:totRowOf(totals(Sc.fL,Sc.fM,Sc.fV)),
     selectable:true, selSet:STATE.mSelC, onSelect:(k,e)=>selDim('C',k,e&&(e.ctrlKey||e.metaKey))});
-  renderTable({id:'tAdset', cols:hcols.map((c,i)=>i===0?{...c,label:'Conjunto',big:true}:c), rows:hierRows(aggA), total:totRowOf(totals(Sa.fL,Sa.fM)),
+  renderTable({id:'tAdset', cols:hcols.map((c,i)=>i===0?{...c,label:'Conjunto',big:true}:c), rows:hierRows(aggA), total:totRowOf(totals(Sa.fL,Sa.fM,Sa.fV)),
     selectable:true, selSet:STATE.mSelA, onSelect:(k,e)=>selDim('A',k,e&&(e.ctrlKey||e.metaKey))});
-  renderTable({id:'tAd', cols:hcols.map((c,i)=>i===0?{...c,label:'Anúncio'}:c), rows:hierRows(aggD), total:totRowOf(totals(Sd.fL,Sd.fM)),
+  renderTable({id:'tAd', cols:hcols.map((c,i)=>i===0?{...c,label:'Anúncio'}:c), rows:hierRows(aggD), total:totRowOf(totals(Sd.fL,Sd.fM,Sd.fV)),
     selectable:true, selSet:STATE.mSelAd, onSelect:(k,e)=>selDim('D',k,e&&(e.ctrlKey||e.metaKey))});
 
   // cada gráfico varia a dimensão da sua tabela — CPL por dia, 1 linha por

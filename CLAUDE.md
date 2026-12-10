@@ -139,6 +139,9 @@ Registro de meta: `{d,camp,adset,ad,sp,im,cl,rc,pv}`.
   ela é a fonte de `vendas` (Metas & Pacing); senão cai no CRM. KPIs: ingressos, receita, CAC/ROAS do tráfego
   (gasto Meta ÷ vendas com Canal = Tráfego), lead→venda, MQL→venda, dias do cadastro à compra; tabelas por canal,
   origem, atribuição, Campanha/Conjunto/Anúncio × vendas e lista de compradores (mascarada). Falha não derruba o build.
+  **Vendas/Receita/ROAS/CAC também entram na agregação geral** (`emptyAgg` vd/rv, `addVenda`, `derive` roas/cac): 8ª etapa
+  "Vendas" no funil (Visão Geral = todas as vendas; Meta Ads = só Canal = Tráfego, via `metaScope().fV`, que segue o
+  filtro cruzado), colunas Vendas/ROAS na tabela diária e no compilado, e Vendas/Receita/ROAS/CAC nas tabelas hierárquicas.
 
 - **Seguidores** (aba `seg`, `renderSeg`): aba "Seguidores" da planilha de Queries lida por nome (gviz,
   `build.py::build_followers`): `{d,camp,adset,ad,sp,im,cl,seg}`; `seg` vazio = não preenchido (fica fora do
