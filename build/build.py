@@ -199,6 +199,11 @@ def caminho_por_token(*texts: str) -> str | None:
 
 # Vendas confirmadas (vagas): ainda SEM fonte de dados. Quando o comercial tiver uma
 # planilha de vendas, ela entra aqui e a aba Metas & Pacing passa a mostrar vendido x meta.
+# Planilha de VENDAS de ingresso ("Controle de Alunos - Imersão AYA - 01"): 1 linha por ingresso vendido.
+# Quando carrega, vira a fonte de vendas da dash (aba Vendas + Metas & Pacing); senão, cai no CRM.
+# CPF, "Entrada" e "Observações" NUNCA vão para a página.
+SPREADSHEET_ID_VENDAS = "1td8Yro-6NIVYQNSbb7xhUQyMCKHuOGIPa5xLgpecU2U"
+GID_VENDAS = "0"
 VENDAS_FONTE = "CRM"   # vendas = linhas do CRM com status "Vendido" (ver CRM_* abaixo)
 
 # --------------------------------------------------------------------------- #
@@ -246,6 +251,142 @@ def crm_stage(status: str) -> str:
 def phone_key(p: str) -> str:
     d = re.sub(r"\D", "", p or "")
     return d[-11:] if len(d) >= 10 else ""
+
+
+def name_key(n: str) -> str:
+    """'primeiro último' do nome (sem acento/maiúscula) — reserva p/ cruzar comprador sem e-mail/telefone."""
+    t = [x for x in re.split(r"[^a-z]+", norm(n)) if len(x) > 1]
+    return f"{t[0]} {t[-1]}" if len(t) >= 2 else ""
+
+
+def _valid_email(e: str) -> str:
+    e = norm(e)
+    return e if re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", e) else ""
+
+
+def apply_vendas(data: dict, rows: list[list[str]] | None) -> None:
+    """Vendas de ingresso (planilha de controle de alunos). Atribuição:
+      1) UTM CAMPAIGN / UTM CONTENT da própria planilha (conjunto vem do lead casado ou,
+         se o anúncio só existe em 1 conjunto daquela campanha no Meta, de lá);
+      2) sem UTM: casa e-mail e, depois, telefone com a lista de leads válidos e herda
+         campanha/conjunto/anúncio do lead;
+      3) nada casou: "sem atribuição".
+    Saída SEM PII: nome mascarado, sem CPF/e-mail/telefone/observações."""
+    info = {"conectado": False, "linhas": 0, "erro": None}
+    data["build"]["vendas_info"] = info
+    if not rows:
+        return
+    hi = next((i for i, r in enumerate(rows[:10]) if any(norm(c) in ("nome do aluno", "data de compra") for c in r)), None)
+    if hi is None:
+        info["erro"] = "cabeçalho não encontrado"
+        print("  [vendas] AVISO: cabeçalho (Data de Compra / Nome do Aluno) não encontrado", file=sys.stderr)
+        return
+    h = rows[hi]
+    idx = header_index(h, {"d": ["data de compra", "data da compra"], "nome": ["nome do aluno", "nome"],
+                           "valor": ["valor"], "forma": ["forma de pagamento"], "canal": ["canal"],
+                           "phone": ["whatsapp", "telefone", "celular"], "email": ["email", "e-mail"],
+                           "origem": ["origem"], "fileira": ["fileira"], "camp": ["utm campaign", "utm_campaign"],
+                           "adset": ["utm term", "utm_term"], "ad": ["utm content", "utm_content"], "funil": ["funil"]})
+    print(f"  [vendas] colunas mapeadas: { {k: col_letter(v) for k, v in idx.items()} }", file=sys.stderr)
+    leads = data["leads"]
+    by_e, by_p, by_n = {}, {}, {}
+    for l in sorted(leads, key=lambda x: (x["d"] or "", x.get("h") or "")):   # 1º cadastro da pessoa
+        if l.get("_ek") and _valid_email(l["_ek"]):
+            by_e.setdefault(l["_ek"], l)
+        if l.get("_pk"):
+            by_p.setdefault(l["_pk"], l)
+        if l.get("_nk"):
+            by_n.setdefault(l["_nk"], []).append(l)
+    # campanha/anúncio do Meta (nomes de exibição) p/ normalizar as UTMs da planilha
+    camps = {match_key(m["camp"]): m["camp"] for m in data["meta"]}
+    camp_suf: dict[str, set] = {}
+    for m in data["meta"]:
+        camp_suf.setdefault(last_seg(m["camp"]), set()).add(m["camp"])
+    adsets_of: dict[tuple, set] = {}
+    ad_disp: dict[tuple, str] = {}
+    for m in data["meta"]:
+        k = (match_key(m["camp"]), match_key(m["ad"]))
+        adsets_of.setdefault(k, set()).add(m["adset"])
+        ad_disp[k] = m["ad"]
+    out, stats = [], {"utm": 0, "lead": 0, "sem": 0, "lead_casado": 0}
+    # venda sem data: entra no 1º dia com dados (fica dentro de "Todo período" e no começo do plano)
+    plano_ini = data["build"].get("date_min") or (PLANO.get("inicio") if isinstance(PLANO, dict) else None)
+    for row in rows[hi + 1:]:
+        nome = clean_name(cell(row, idx["nome"]))
+        if not nome:
+            continue
+        d = parse_date(cell(row, idx["d"])) if idx["d"] is not None else None
+        valor = to_float(cell(row, idx["valor"])) if idx["valor"] is not None else 0.0
+        canal_raw = norm(cell(row, idx["canal"]))
+        canal = "trafego" if canal_raw.startswith("traf") else ("organico" if canal_raw.startswith("org") else "")
+        ek = _valid_email(cell(row, idx["email"]))
+        pk = phone_key(cell(row, idx["phone"]))
+        lead, via_lead = None, ""
+        if ek and ek in by_e:
+            lead, via_lead = by_e[ek], "email"
+        elif pk and pk in by_p:
+            lead, via_lead = by_p[pk], "telefone"
+        elif len({x["_ek"] for x in by_n.get(name_key(nome), [])}) == 1:   # mesmo nome e UMA pessoa só
+            lead, via_lead = by_n[name_key(nome)][0], "nome"
+        u_camp = utm_value(cell(row, idx["camp"])) if idx["camp"] is not None else ""
+        u_adset = utm_value(cell(row, idx["adset"])) if idx["adset"] is not None else ""
+        u_ad = utm_value(cell(row, idx["ad"])) if idx["ad"] is not None else ""
+        camp = adset = ad = ""
+        if u_camp or u_ad:
+            via = "utm"
+            camp = camps.get(match_key(u_camp)) or ""
+            if not camp and u_camp:
+                c = camp_suf.get(last_seg(u_camp)) or set()
+                camp = next(iter(c)) if len(c) == 1 else u_camp
+            k = (match_key(camp), match_key(u_ad))
+            ad = ad_disp.get(k) or u_ad
+            if u_adset:
+                adset = u_adset
+            elif lead and lead["src"] == "meta" and match_key(lead["camp"]) == k[0] and match_key(lead["ad"]) == k[1]:
+                adset = lead["adset"]
+            elif len(adsets_of.get(k, ())) == 1:
+                adset = next(iter(adsets_of[k]))
+            else:
+                adset = "(conjunto não informado)"
+        elif lead and lead["src"] == "meta":
+            via, camp, adset, ad = "lead", lead["camp"], lead["adset"], lead["ad"]
+        elif lead:
+            via = "lead"
+        else:
+            via = "sem"
+        stats[via] += 1
+        stats["lead_casado"] += 1 if lead else 0
+        if not canal:
+            canal = "trafego" if camp else ("organico" if lead and lead["src"] == "social" else "")
+        trk = 1 if camp and (match_key(camp), match_key(ad)) in adsets_of else 0
+        out.append({
+            "d": d or plano_ini, "sd": 0 if d else 1, "v": round(valor, 2),
+            "canal": canal or "nd", "via": via, "vl": via_lead,
+            "camp": camp or "(sem campanha)", "adset": adset or "(sem conjunto)", "ad": ad or "(sem anúncio)", "trk": trk,
+            "nm": first_last_initial(nome),
+            "forma": clean_name(cell(row, idx["forma"])) if idx["forma"] is not None else "",
+            "origem": clean_name(cell(row, idx["origem"])) if idx["origem"] is not None else "",
+            "fileira": clean_name(cell(row, idx["fileira"])) if idx["fileira"] is not None else "",
+            "funil": clean_name(cell(row, idx["funil"])) if idx["funil"] is not None else "",
+            "ld": lead["d"] if lead else None, "lsrc": lead["src"] if lead else None,
+            "lq": lead["q"] if lead else None, "lfat": lead["fat"] if lead else None,
+        })
+    info.update(conectado=True, linhas=len(out))
+    data["vendas_det"] = out
+    data["vendas"] = [{"d": v["d"]} for v in out]
+    data["build"]["vendas_fonte"] = "planilha"
+    print(f"  vendas     : {len(out)} ingresso(s) · R$ {sum(v['v'] for v in out):,.2f} · atribuição: {stats['utm']} pela UTM da planilha, "
+          f"{stats['lead']} pelo cadastro (e-mail/telefone), {stats['sem']} sem atribuição · {stats['lead_casado']} casam com um lead · "
+          f"{sum(v['sd'] for v in out)} sem data (contadas no início do plano)", file=sys.stderr)
+    for v in out:
+        print(f"    [venda] {v['d']} {v['canal']:8} via={v['via']:4}{('/' + v['vl']) if v['vl'] else '':9} trk={v['trk']} lead={v['lsrc'] or '-':6} | {v['camp'][-40:]} | {v['adset'][:30]} | {v['ad']}", file=sys.stderr)
+
+
+def strip_join_keys(data: dict) -> None:
+    for l in data["leads"]:
+        l.pop("_ek", None)
+        l.pop("_pk", None)
+        l.pop("_nk", None)
 
 
 def build_followers(rows: list[list[str]] | None) -> list[dict]:
@@ -324,9 +465,6 @@ def apply_crm(data: dict, crm_rows: list[list[str]] | None) -> None:
     else:
         for l in leads:
             l["crm"], l["vd"] = None, ""
-    for l in leads:
-        l.pop("_ek", None)
-        l.pop("_pk", None)
     data["crm"] = rows_out
     data["vendas"] = vendas
     data["build"]["crm"] = info
@@ -952,6 +1090,7 @@ def process(leads_rows, meta_rows):
             "ph": mask_phone(phone),
             "_ek": norm(email),             # chaves internas p/ cruzar com o CRM (removidas antes do HTML)
             "_pk": phone_key(phone),
+            "_nk": name_key(name),
         })
 
     for (c_utm, c_meta), n in fallback_hits.items():
@@ -1130,6 +1269,7 @@ def main():
     ap.add_argument("--meta-file", help="CSV local da aba Queries | AYA (Meta Ads)")
     ap.add_argument("--crm-file", help="CSV local do CRM do comercial (opcional)")
     ap.add_argument("--seg-file", help="CSV local da aba Seguidores (opcional)")
+    ap.add_argument("--vendas-file", help="CSV local da planilha de vendas de ingresso (opcional)")
     ap.add_argument("--template", default="build/template.html")
     ap.add_argument("--out", default="dist/index.html")
     args = ap.parse_args()
@@ -1151,6 +1291,14 @@ def main():
         except (SystemExit, Exception) as exc:    # CRM nunca derruba a dash
             print(f"  [crm] AVISO: CRM não carregado ({exc!r}) — publicando sem o funil comercial", file=sys.stderr)
     apply_crm(data, crm_rows)
+    data.setdefault("vendas_det", [])
+    if not args.leads_file or args.vendas_file:
+        try:
+            vrows = read_csv_file(args.vendas_file) if args.vendas_file else fetch_csv(EXPORT_URL.format(sid=SPREADSHEET_ID_VENDAS, gid=GID_VENDAS))
+            apply_vendas(data, vrows)
+        except (SystemExit, Exception) as exc:     # vendas nunca derrubam a dash
+            print(f"  [vendas] AVISO: planilha de vendas não carregada ({exc!r}) — vendas pelo CRM", file=sys.stderr)
+    strip_join_keys(data)
     seg_rows = None
     if args.seg_file:
         seg_rows = read_csv_file(args.seg_file)

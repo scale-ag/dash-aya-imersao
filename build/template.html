@@ -22,6 +22,7 @@
     <div class="sec">Dashboards</div>
     <div class="nav-item active" data-page="geral"><span class="ic">◱</span> Visão Geral</div>
     <div class="nav-item" data-page="meta"><span class="ic">◨</span> Meta Ads</div>
+    <div class="nav-item" data-page="vend"><span class="ic">$</span> Vendas</div>
     <div class="nav-item" data-page="seg"><span class="ic">♥</span> Seguidores</div>
     <div class="nav-item" data-page="pace"><span class="ic">◎</span> Metas &amp; Pacing</div>
     <div class="nav-item tech" data-page="rel"><span class="ic">▤</span> Insights de IA</div>
@@ -199,6 +200,33 @@
         <div class="table-chart-pair"><div class="thead-title">Conjuntos (Ad Sets)</div><div class="tbl-wrap tbl-normal"><table class="dt" id="segAdset"></table></div></div>
         <div class="table-chart-pair"><div class="thead-title">Anúncios</div><div class="tbl-wrap tbl-double"><table class="dt" id="segAd"></table></div></div>
         <p class="note">Clique numa linha para filtrar as outras tabelas e os gráficos (Ctrl = várias). Esta aba segue o período e o toggle de imposto do topo.</p>
+      </div>
+
+      <!-- ===================== PÁGINA: VENDAS DE INGRESSO ===================== -->
+      <div class="page" id="page-vend">
+        <h2 class="sec-title">Vendas de ingresso</h2>
+        <div class="kpis n2 n5" id="vendKpis"></div>
+        <p class="note">Fonte: planilha <b>Controle de Alunos - Imersão AYA</b> (1 linha por ingresso). <b>CAC</b> e <b>ROAS</b> do tráfego usam só as vendas com Canal = Tráfego e o gasto do Meta (aba Queries) no período. <b>Lead → venda</b> e <b>MQL → venda</b> = compradores do tráfego encontrados no formulário ÷ leads/MQLs pagos do período. Vendas sem data entram no início do plano.</p>
+
+        <h2 class="sec-title">Evolução</h2>
+        <div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px">
+          <div class="card"><h3>Ingressos por dia</h3><p class="hint">Barras por canal · linha = receita acumulada no período</p><div class="chart-box"><canvas id="vendCombo"></canvas></div></div>
+          <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="card"><h3>Por canal</h3><div class="tbl-wrap tbl-normal"><table class="dt" id="vendCanal"></table></div></div>
+            <div class="card"><h3>Por origem (planilha)</h3><div class="tbl-wrap tbl-normal"><table class="dt" id="vendOrig"></table></div></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px"><h3>Como cada venda foi atribuída</h3><p class="hint">1º UTM da planilha · 2º cadastro no formulário (e-mail → telefone → nome) · senão, sem atribuição</p><div class="tbl-wrap tbl-normal"><table class="dt" id="vendVia"></table></div></div>
+
+        <h2 class="sec-title">Tráfego × vendas · Campanha → Conjunto → Anúncio</h2>
+        <div class="table-chart-pair"><div class="thead-title">Campanhas</div><div class="tbl-wrap tbl-normal"><table class="dt" id="vendCamp"></table></div></div>
+        <div class="table-chart-pair"><div class="thead-title">Conjuntos (Ad Sets)</div><div class="tbl-wrap tbl-normal"><table class="dt" id="vendAdset"></table></div></div>
+        <div class="table-chart-pair"><div class="thead-title">Anúncios</div><div class="tbl-wrap tbl-double"><table class="dt" id="vendAd"></table></div></div>
+        <p class="note">Só vendas do tráfego. "(conjunto não informado)": a planilha tem campanha e anúncio, mas o anúncio roda em mais de um conjunto e o comprador não está no formulário. Linhas sem gasto e sem venda ficam de fora; em Anúncios, só os que tiveram lead ou venda (somados entre conjuntos/campanhas).</p>
+
+        <h2 class="sec-title">Compradores</h2>
+        <div class="tbl-wrap tbl-double"><table class="dt" id="vendList"></table></div>
+        <p class="note">Nome mascarado; CPF, contatos, entrada e observações da planilha nunca vão para a página. "Cadastro no form." e "Faturamento" vêm da inscrição do comprador no formulário, quando encontrada.</p>
       </div>
 
       <!-- ===================== PÁGINA: METAS & PACING ===================== -->

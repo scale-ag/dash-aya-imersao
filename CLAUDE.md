@@ -107,7 +107,7 @@ Registro de meta: `{d,camp,adset,ad,sp,im,cl,rc,pv}`.
    custo por venda alvo = verba ÷ vagas. **Não segue o filtro de período** (sempre início do plano → hoje).
    Verba planejada = `orcamento_mensal` ou, se `None`, linear por dia (R$ 619,47). Curva de vagas =
    média simples por fase. Ritmos/projeções = média dos últimos 7 dias **fechados** (hoje entra só no
-   acumulado). Vendas: **sem fonte** (`VENDAS_FONTE = None`, `vendas: []`) — "Vendido" fica "-".
+   acumulado). Vendas: planilha de vendas de ingresso (ver **Vendas de ingresso**), com o CRM como reserva.
    "Quanto investir por dia": saldo da verba ÷ dias restantes no formato do plano (com e sem imposto),
    KPIs, curvas acumuladas (verba · vagas · leads/MQLs), metas por fase, verba por mês, pacing diário.
 4. **Insights de IA** — espelha a Visão Geral + Metas (CPL, CPMQL, volume mínimo, N dias) +
@@ -128,6 +128,17 @@ Registro de meta: `{d,camp,adset,ad,sp,im,cl,rc,pv}`.
   sem e-mail, telefone (`_ek/_pk`, removidos antes do HTML). **Observações nunca vão para a página.** Vendas =
   status "Vendido" (data de "Data da venda" se existir; senão conta no dia de hoje). Falha no CRM não derruba o build.
   UI: "Funil comercial" na aba Metas & Pacing (etapas, vendedores, MQLs não trabalhados) e coluna CRM na lista de leads.
+
+- **Vendas de ingresso** (aba `vend`, `renderVend`): planilha `1td8Yro-6NIVYQNSbb7xhUQyMCKHuOGIPa5xLgpecU2U` gid `0`
+  ("Controle de Alunos - Imersão AYA - 01"; cabeçalho na 2ª linha, achado por "Nome do Aluno"/"Data de Compra") →
+  `build.py::apply_vendas` → `vendas_det[]` `{d,sd,v,canal,via,vl,camp,adset,ad,trk,nm,forma,origem,fileira,funil,ld,lsrc,lq,lfat}`.
+  Atribuição: 1º UTM CAMPAIGN/UTM CONTENT da planilha (conjunto do lead casado ou, se o anúncio só roda em 1 conjunto
+  daquela campanha, do Meta; senão "(conjunto não informado)"); 2º cadastro no formulário por e-mail → telefone → nome
+  ("primeiro último", só se for 1 pessoa — `_ek/_pk/_nk`, removidos em `strip_join_keys`); 3º "sem atribuição".
+  Venda sem data entra no `date_min`. **CPF, Entrada e Observações nunca vão para a página.** Quando a planilha carrega,
+  ela é a fonte de `vendas` (Metas & Pacing); senão cai no CRM. KPIs: ingressos, receita, CAC/ROAS do tráfego
+  (gasto Meta ÷ vendas com Canal = Tráfego), lead→venda, MQL→venda, dias do cadastro à compra; tabelas por canal,
+  origem, atribuição, Campanha/Conjunto/Anúncio × vendas e lista de compradores (mascarada). Falha não derruba o build.
 
 - **Seguidores** (aba `seg`, `renderSeg`): aba "Seguidores" da planilha de Queries lida por nome (gviz,
   `build.py::build_followers`): `{d,camp,adset,ad,sp,im,cl,seg}`; `seg` vazio = não preenchido (fica fora do

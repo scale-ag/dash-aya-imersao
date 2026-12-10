@@ -1373,6 +1373,93 @@ function renderSeg(){
   hier('segCamp','C','camp','Campanha'); hier('segAdset','A','adset','Conjunto'); hier('segAd','D','ad','Anúncio');
 }
 
+/* ---------------- PAGE: Vendas de ingresso ----------------
+   Fonte: planilha "Controle de Alunos - Imersão AYA" (build.py::apply_vendas). Atribuição de cada
+   venda: UTM da planilha → cadastro no formulário (e-mail / telefone / nome) → sem atribuição.
+   Segue o período (data da compra) e o toggle de imposto. Vendas sem data entram no início do plano. */
+const VDET = DATA.vendas_det || [];
+const VIA_LABEL={utm:'UTM da planilha',lead:'Cadastro no formulário',sem:'Sem atribuição'};
+const VL_LABEL={email:'e-mail',telefone:'telefone',nome:'nome'};
+const CANAL_LABEL={trafego:'Tráfego',organico:'Orgânico',nd:'Não informado'};
+const vkey=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+function renderVend(){
+  const box=document.getElementById('vendKpis'); if(!box) return;
+  if(!VDET.length){ box.innerHTML='<p class="note">Planilha de vendas não carregada nesta atualização.</p>'; return; }
+  const V=VDET.filter(v=>dateActive(v.d)), L=leadsActive(), M=metaActive();
+  const tf=taxf(), gasto=M.reduce((x,m)=>x+m.sp,0)*tf;
+  const rec=V.reduce((x,v)=>x+v.v,0), Vt=V.filter(v=>v.canal==='trafego'), recT=Vt.reduce((x,v)=>x+v.v,0);
+  const Lp=L.filter(l=>l.src==='meta'), mqlsP=Lp.filter(l=>l.q).length;
+  const comLead=V.filter(v=>v.ld), dias=comLead.filter(v=>!v.sd).map(v=>dayDiff(v.ld,v.d)).filter(x=>x>=0);
+  const semAtr=V.filter(v=>v.via==='sem').length;
+  const metaV=PL?PL.meta_vagas:null;
+  box.innerHTML=[
+    {label:'Ingressos vendidos',val:intf(V.length),aux:(metaV?pct(V.length/metaV)+' da meta de '+intf(metaV)+' vagas · ':'')+intf(Vt.length)+' do tráfego',hero:true},
+    {label:'Receita',val:brl(rec),aux:'ticket médio '+brl(V.length?rec/V.length:null),hero:true},
+    {label:'CAC do tráfego',val:brl(Vt.length&&gasto?gasto/Vt.length:null),aux:'gasto Meta ÷ vendas do tráfego'},
+    {label:'ROAS do tráfego',val:gasto?num2f(recT/gasto)+'x':'-',aux:brl(recT)+' ÷ '+brl(gasto)},
+    {label:'Vendas do tráfego',val:pct(V.length?Vt.length/V.length:null),aux:intf(V.length-Vt.length)+' orgânico/outros'},
+    {label:'Lead → venda',val:pct(Lp.length?Vt.filter(v=>v.ld).length/Lp.length:null),aux:intf(Vt.filter(v=>v.ld).length)+' compradores do tráfego no formulário ÷ '+intf(Lp.length)+' leads'},
+    {label:'MQL → venda',val:pct(mqlsP?Vt.filter(v=>v.ld&&v.lq).length/mqlsP:null),aux:intf(Vt.filter(v=>v.ld&&v.lq).length)+' compradores MQL ÷ '+intf(mqlsP)+' MQLs'},
+    {label:'Dias do cadastro à compra',val:dias.length?numf(dias.reduce((a,b)=>a+b,0)/dias.length):'-',aux:dias.length?'média de '+dias.length+' · mín '+Math.min(...dias)+' · máx '+Math.max(...dias):'sem compradores casados'},
+    {label:'Compradores no formulário',val:intf(comLead.length)+' / '+intf(V.length),aux:'casados por e-mail, telefone ou nome'},
+    {label:'Vendas sem atribuição',val:intf(semAtr),aux:semAtr?'sem UTM e fora do formulário':'todas atribuídas',cls:semAtr?'pc-warn':''},
+  ].map(kpiCard).join('');
+  // diário: vendas (barras por canal) + receita acumulada
+  const days=[...new Set(V.map(v=>v.d))].sort();
+  destroy('vendCombo'); const el=document.getElementById('vendCombo');
+  if(el){ const mut=cmuted(); let acc=0;
+    const by=c=>days.map(d=>V.filter(v=>v.d===d&&v.canal===c).length);
+    charts.vendCombo=new Chart(el,{data:{labels:days.map(ddmm),datasets:[
+      {type:'bar',label:'Tráfego',data:by('trafego'),backgroundColor:cvar('--chart-mqls'),stack:'v',yAxisID:'y',borderRadius:3,order:2},
+      {type:'bar',label:'Orgânico',data:by('organico'),backgroundColor:cvar('--chart-leads'),stack:'v',yAxisID:'y',borderRadius:3,order:2},
+      {type:'bar',label:'Não informado',data:by('nd'),backgroundColor:cmuted(),stack:'v',yAxisID:'y',borderRadius:3,order:2},
+      {type:'line',label:'Receita acumulada',data:days.map(d=>acc+=V.filter(v=>v.d===d).reduce((x,v)=>x+v.v,0)),borderColor:cvar('--chart-gasto'),backgroundColor:cvar('--chart-gasto'),yAxisID:'y1',borderWidth:2,pointRadius:2,tension:.25,order:0}]},
+      options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{labels:{color:cink(),boxWidth:10,usePointStyle:true,font:{size:11}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+(c.dataset.yAxisID==='y1'?brl(c.raw):intf(c.raw))}}},
+        scales:{x:{stacked:true,ticks:{color:mut,font:{size:10}},grid:{display:false}},
+          y:{stacked:true,position:'left',beginAtZero:true,ticks:{color:mut,font:{size:10},precision:0},grid:{color:cgrid()},title:{display:true,text:'Ingressos',color:mut,font:{size:10}}},
+          y1:{position:'right',beginAtZero:true,ticks:{color:mut,font:{size:10}},grid:{display:false},title:{display:true,text:'R$',color:mut,font:{size:10}}}}}}); }
+  // por canal / por origem
+  const grp=(arr,fn)=>{ const g={}; arr.forEach(v=>{ const k=fn(v); (g[k]=g[k]||[]).push(v); }); return g; };
+  const simple=(id,label,g)=>renderTable({id, center:true, fit:true,
+    rows:Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([k,vv])=>({k, cells:{dim:k,n:vv.length,sh:V.length?vv.length/V.length:null,rec:vv.reduce((x,v)=>x+v.v,0)}})),
+    total:{dim:null,n:V.length,sh:V.length?1:null,rec},
+    cols:[{key:'dim',label,type:'dim'},{key:'n',label:'Ingressos',type:'int'},{key:'sh',label:'%',type:'pct'},{key:'rec',label:'Receita',type:'brl'}]});
+  simple('vendCanal','Canal',grp(V,v=>CANAL_LABEL[v.canal]||v.canal));
+  simple('vendVia','Como foi atribuída',grp(V,v=>VIA_LABEL[v.via]+(v.vl&&v.via!=='lead'?' + formulário ('+VL_LABEL[v.vl]+')':(v.vl?' ('+VL_LABEL[v.vl]+')':''))));
+  simple('vendOrig','Origem (planilha)',grp(V,v=>v.origem||'Não informado'));
+  // campanha / conjunto / anúncio: gasto, leads, MQLs × vendas
+  const lvl=(id,label,kf,soComLead)=>{ const g={};
+    const G=k=>g[k]||(g[k]={sp:0,leads:0,mqls:0,n:0,rec:0,name:null});
+    M.forEach(m=>{ const a=G(kf(m).k); a.sp+=m.sp; a.name=a.name||kf(m).n; });
+    Lp.forEach(l=>{ const a=G(kf(l).k); a.leads+=1; a.mqls+=(l.q||0); a.name=a.name||kf(l).n; });
+    Vt.forEach(v=>{ const a=G(kf(v).k); a.n+=1; a.rec+=v.v; a.name=a.name||kf(v).n; });
+    const rows=Object.entries(g).filter(([,a])=>a.n>0||(soComLead?a.leads>0:a.sp>0)).map(([k,a])=>{ const sp=a.sp*tf;
+      return {k, cells:{dim:a.name,gasto:sp,leads:a.leads,mqls:a.mqls,n:a.n,rec:a.rec,cac:a.n&&sp?sp/a.n:null,roas:sp?a.rec/sp:null,conv:a.leads?a.n/a.leads:null}}; })
+      .sort((a,b)=>(b.cells.n-a.cells.n)||(b.cells.gasto-a.cells.gasto));
+    const nT=Vt.length;
+    renderTable({id, center:true, rows,
+      total:{dim:null,gasto,leads:Lp.length,mqls:mqlsP,n:nT,rec:recT,cac:nT&&gasto?gasto/nT:null,roas:gasto?recT/gasto:null,conv:Lp.length?nT/Lp.length:null},
+      cols:[{key:'dim',label,type:'dim',big:true},{key:'gasto',label:'Gasto',type:'brl'},{key:'leads',label:'Leads',type:'int'},{key:'mqls',label:'MQLs',type:'int'},
+        {key:'n',label:'Vendas',type:'int'},{key:'rec',label:'Receita',type:'brl'},{key:'cac',label:'CAC',type:'brl'},{key:'roas',label:'ROAS',type:'num2'},{key:'conv',label:'Lead → venda',type:'pct',w:112}]}); };
+  lvl('vendCamp','Campanha',r=>({k:vkey(r.camp),n:r.camp}));
+  lvl('vendAdset','Conjunto',r=>({k:vkey(r.adset),n:r.adset}));
+  lvl('vendAd','Anúncio',r=>({k:vkey(r.ad),n:r.ad}), true);
+  // lista de compradores (nome mascarado; sem CPF/contato/observações)
+  renderTable({id:'vendList', center:true,
+    rows:V.slice().sort((a,b)=>(b.d||'').localeCompare(a.d||'')).map((v,i)=>({k:'v'+i, cells:{
+      d:v.d, sd:v.sd?'sem data':'', nm:v.nm, v:v.v, forma:v.forma||'-', canal:CANAL_LABEL[v.canal]||v.canal,
+      via:VIA_LABEL[v.via]+(v.vl?' · '+VL_LABEL[v.vl]:''), camp:v.via==='sem'||v.camp==='(sem campanha)'?'-':v.camp,
+      adset:v.adset==='(sem conjunto)'?'-':v.adset, ad:v.ad==='(sem anúncio)'?'-':v.ad,
+      ld:v.ld, dias:(v.ld&&!v.sd)?dayDiff(v.ld,v.d):null, fat:v.lfat||'-', mql:v.lq==null?'-':(v.lq?'Sim':'Não'),
+      origem:v.origem||'-', funil:v.funil||'-'}})),
+    cols:[{key:'d',label:'Compra',type:'date'},{key:'sd',label:'',type:'dim'},{key:'nm',label:'Nome',type:'dim'},{key:'v',label:'Valor',type:'brl'},
+      {key:'forma',label:'Pagamento',type:'dim'},{key:'canal',label:'Canal',type:'dim'},{key:'via',label:'Atribuição',type:'dim'},
+      {key:'camp',label:'Campanha',type:'dim'},{key:'adset',label:'Conjunto',type:'dim'},{key:'ad',label:'Anúncio',type:'dim'},
+      {key:'ld',label:'Cadastro no form.',type:'date',w:150},{key:'dias',label:'Dias até comprar',type:'int',w:146},{key:'fat',label:'Faturamento (form.)',type:'dim'},
+      {key:'mql',label:'MQL',type:'dim'},{key:'origem',label:'Origem',type:'dim'},{key:'funil',label:'Funil',type:'dim'}]});
+}
+
 /* ---------------- date presets ---------------- */
 const PRESETS=[
   ['hoje','Hoje',()=>[TODAY,TODAY]],
@@ -1469,12 +1556,13 @@ function setPage(p){ STATE.page=p;
   document.getElementById('page-rel').classList.toggle('active',p==='rel');
   document.getElementById('page-pace').classList.toggle('active',p==='pace');
   document.getElementById('page-seg').classList.toggle('active',p==='seg');
-  document.getElementById('ptitle').textContent = {meta:'Meta Ads',rel:'Insights de IA',pace:'Metas & Pacing',seg:'Seguidores Instagram'}[p]||'Visão Geral';
+  document.getElementById('page-vend').classList.toggle('active',p==='vend');
+  document.getElementById('ptitle').textContent = {meta:'Meta Ads',rel:'Insights de IA',pace:'Metas & Pacing',seg:'Seguidores Instagram',vend:'Vendas de ingresso'}[p]||'Visão Geral';
   document.getElementById('navToggle').checked=false;
-  history.replaceState(null,'', '#'+(['meta','rel','pace','seg'].includes(p)?p:'geral'));
+  history.replaceState(null,'', '#'+(['meta','rel','pace','seg','vend'].includes(p)?p:'geral'));
   renderAll();
 }
-function renderAll(){ if(STATE.page==='meta') renderMeta(); else if(STATE.page==='rel') renderRelatorio(); else if(STATE.page==='pace') renderPace(); else if(STATE.page==='seg') renderSeg(); else renderGeral(); }
+function renderAll(){ if(STATE.page==='meta') renderMeta(); else if(STATE.page==='rel') renderRelatorio(); else if(STATE.page==='pace') renderPace(); else if(STATE.page==='seg') renderSeg(); else if(STATE.page==='vend') renderVend(); else renderGeral(); }
 
 function applyTheme(){ const t=localStorage.getItem('dm_theme'); if(t==='light') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme','dark'); }
 applyTheme();
@@ -1527,7 +1615,7 @@ document.getElementById('buildFoot').textContent='build __BUILD_ID__';
 document.getElementById('buildFoot2').textContent='· build __BUILD_ID__';
 
 syncDateInputs();
-setPage({'#meta':'meta','#rel':'rel','#pace':'pace','#seg':'seg'}[location.hash]||'geral');
+setPage({'#meta':'meta','#rel':'rel','#pace':'pace','#seg':'seg','#vend':'vend'}[location.hash]||'geral');
 
 /* auto-refresh com cache-bust ~30 min */
 setTimeout(()=>{ location.href=location.pathname+'?t='+Date.now()+(document.documentElement.classList.contains('client-mode')?'&cliente=1':'')+location.hash; }, 30*60*1000);
