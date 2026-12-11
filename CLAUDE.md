@@ -101,7 +101,7 @@ Registro de meta: `{d,camp,adset,ad,sp,im,cl,rc,pv}`.
    origem, comportamento do faturamento em 12 meses).
 2. **Meta Ads** — só tráfego pago; funil; combinação diária; indicadores por dia (CPM/CTR ·
    Connect/ConvLP · CPL/CPMQL); leads por anúncio; donut ConvLP; compilado de anúncios; 3 tabelas
-   hierárquicas Campanha → Conjunto → Anúncio com gráfico de CPL por dia; lista de leads (mascarada).
+   hierárquicas Campanha → Conjunto → Anúncio com gráfico de CPL (linha cheia) e CPMQL (tracejada) por dia, legenda com CPL · CPMQL; lista de leads (mascarada).
 3. **Metas & Pacing** (`pace`) — metas do briefing (`build.py::PLANO`): 100 vagas (super 150),
    Fase 1 03/11–31/12 (70/105), Fase 2 01/01–05/02 (30/45), verba R$ 70.000 de 03/11 a 23/02,
    custo por venda alvo = verba ÷ vagas. **Não segue o filtro de período** (sempre início do plano → hoje).

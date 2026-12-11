@@ -448,44 +448,51 @@ function cplByDimChart(id, fL, fM, agg, dim, selSet){
   const pal=chartPalette(), mut=cmuted();
   const dimChar={'camp':'C','adset':'A','ad':'D'}[dim]||'C';
   const plotMembers = (selSet&&selSet.size) ? members.filter(m=>selSet.has(m)) : members;
-  // métrica do gráfico: CUSTO POR LEAD por dia (gasto do dia / leads do dia), não contagem
-  const dsets=plotMembers.map(mv=>{
+  // métricas do gráfico, por dia: CPL (linha cheia) e CPMQL (tracejada, mesma cor) —
+  // gasto do dia ÷ leads (ou MQLs) do dia; dia sem lead/MQL ou sem gasto fica vazio
+  const dsets=[];
+  plotMembers.forEach(mv=>{
     const idx=members.indexOf(mv);
-    const spDay={}, leadDay={}; days.forEach(d=>{spDay[d]=0; leadDay[d]=0;});
+    const spDay={}, leadDay={}, mqlDay={}; days.forEach(d=>{spDay[d]=0; leadDay[d]=0; mqlDay[d]=0;});
     fM.forEach(r=>{ if(r[dim]===mv && r.d!=null && spDay[r.d]!=null) spDay[r.d]+=r.sp; });
-    fL.forEach(r=>{ if(r[dim]===mv && r.d!=null && leadDay[r.d]!=null) leadDay[r.d]+=1; });
-    const data=days.map(d=> (leadDay[d]>0&&spDay[d]>0) ? +((spDay[d]*taxf())/leadDay[d]).toFixed(2) : null);
+    fL.forEach(r=>{ if(r[dim]===mv && r.d!=null && leadDay[r.d]!=null){ leadDay[r.d]+=1; if(r.q) mqlDay[r.d]+=1; } });
+    const per=cnt=>days.map(d=> (cnt[d]>0&&spDay[d]>0) ? +((spDay[d]*taxf())/cnt[d]).toFixed(2) : null);
     const col=pal[idx%pal.length];
-    return {label:String(mv), data, borderColor:col, backgroundColor:col, borderWidth:2, pointRadius:2, tension:.25, spanGaps:true};
+    dsets.push({label:String(mv), mv, unit:'lead', data:per(leadDay), borderColor:col, backgroundColor:col, borderWidth:2, pointRadius:2, tension:.25, spanGaps:true});
+    dsets.push({label:String(mv), mv, unit:'MQL', data:per(mqlDay), borderColor:col, backgroundColor:col, borderWidth:1.5, borderDash:[5,4], pointRadius:2, pointStyle:'rectRot', tension:.25, spanGaps:true});
   });
   charts[id]=new Chart(el,{type:'line',
     data:{labels:days.map(d=>ddmm(d)), datasets:dsets},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'nearest',intersect:false},
       // clique em qualquer ponto/linha do gráfico filtra igual clicar na linha da tabela
       onClick:(e,act)=>{ if(act.length){ const idx=act[0].datasetIndex;
-        if(idx!=null&&dsets[idx]) selDim(dimChar,dsets[idx].label,false); } },
+        if(idx!=null&&dsets[idx]) selDim(dimChar,dsets[idx].mv,false); } },
       plugins:{
         legend:{display:false},   // legenda nativa desligada — usamos o painel HTML abaixo
-        // tooltip: nome COMPLETO do dataset + CPL do dia (array = 2 linhas, nunca trunca)
+        // tooltip: nome COMPLETO + CPL ou CPMQL do dia (array = 2 linhas, nunca trunca)
         tooltip:{displayColors:true,
-          callbacks:{title:()=>'', label:c=>[c.dataset.label, (c.raw==null?'-':brl(c.raw))+' / lead']}}
+          callbacks:{title:c=>c.length?c[0].label:'', label:c=>[c.dataset.label, (c.dataset.unit==='MQL'?'CPMQL ':'CPL ')+(c.raw==null?'-':brl(c.raw))+' / '+c.dataset.unit]}}
       },
       scales:{x:{ticks:{color:mut,font:{size:9}},grid:{display:false}},
         y:{ticks:{color:mut,font:{size:9},callback:v=>'R$'+nf0.format(v)},grid:{color:cgrid()},beginAtZero:true}}
     }
   });
-  // painel de legenda HTML: quadrado da cor | nome completo (1 linha, nunca corta) | CPL
+  // painel de legenda HTML: quadrado da cor | nome completo (1 linha, nunca corta) | CPL | CPMQL
   if(legEl){
-    legEl.innerHTML = members.map((mv,idx)=>{
+    legEl.innerHTML = `<div class="cl-row cl-head"><span class="cl-swatch" style="visibility:hidden"></span>`
+      +`<span class="cl-name">— CPL (linha cheia) · - - CPMQL (tracejada)</span>`
+      +`<span class="cl-val">CPL</span><span class="cl-val">CPMQL</span></div>`
+      + members.map((mv,idx)=>{
       const col=pal[idx%pal.length];
-      const cpl = agg[mv]!=null ? derive(agg[mv]).cpl : null;
+      const dv = agg[mv]!=null ? derive(agg[mv]) : {};
+      const cpl = dv.cpl, cpmql = dv.cpmql;
       const sel = !!(selSet && selSet.has(mv));
       return `<div class="cl-row${sel?' sel':''}" data-mv="${escHtml(mv)}" title="${escHtml(mv)}">`
         +`<span class="cl-swatch" style="background:${col}"></span>`
         +`<span class="cl-name">${escHtml(mv)}</span>`
-        +`<span class="cl-val">${brl(cpl)}</span></div>`;
+        +`<span class="cl-val">${brl(cpl)}</span><span class="cl-val">${brl(cpmql)}</span></div>`;
     }).join('');
-    legEl.querySelectorAll('.cl-row').forEach(row=>{
+    legEl.querySelectorAll('.cl-row:not(.cl-head)').forEach(row=>{
       row.addEventListener('click',()=>selDim(dimChar,row.dataset.mv,false));
     });
   }
@@ -992,8 +999,8 @@ function renderMeta(){
   renderTable({id:'tAd', cols:hcols.map((c,i)=>i===0?{...c,label:'Anúncio'}:c), rows:hierRows(aggD), total:totRowOf(totals(Sd.fL,Sd.fM,Sd.fV)),
     selectable:true, selSet:STATE.mSelAd, onSelect:(k,e)=>selDim('D',k,e&&(e.ctrlKey||e.metaKey))});
 
-  // cada gráfico varia a dimensão da sua tabela — CPL por dia, 1 linha por
-  // membro, com legenda própria (cor · nome completo · CPL) e filtro
+  // cada gráfico varia a dimensão da sua tabela — CPL (cheia) e CPMQL (tracejada) por dia por
+  // membro, com legenda própria (cor · nome completo · CPL · CPMQL) e filtro
   // bidirecional com a tabela (STATE.mSel* determina quais linhas o gráfico plota).
   cplByDimChart('chCamp', Sc.fL, Sc.fM, aggC, 'camp', STATE.mSelC);
   cplByDimChart('chAdset', Sa.fL, Sa.fM, aggA, 'adset', STATE.mSelA);

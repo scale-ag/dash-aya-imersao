@@ -256,10 +256,13 @@
   .chart-legend .cl-row{display:flex; align-items:center; gap:8px; padding:4px 6px; border-radius:6px;
     cursor:pointer; white-space:nowrap}
   .chart-legend .cl-row:hover{background:var(--accent-blue-light)}
+  .chart-legend .cl-head{cursor:default; position:sticky; top:0; background:var(--surface); font-size:10px; color:var(--muted)}
+  .chart-legend .cl-head .cl-name{color:var(--muted)}
+  .chart-legend .cl-head:hover{background:var(--surface)}
   .chart-legend .cl-row.sel{background:var(--selected); font-weight:700}
   .chart-legend .cl-swatch{width:10px; height:10px; border-radius:2px; flex:0 0 auto}
-  .chart-legend .cl-name{color:var(--ink); white-space:nowrap}
-  .chart-legend .cl-val{padding-left:14px; color:var(--muted); font-variant-numeric:tabular-nums; flex:0 0 auto; font-size:10.5px; white-space:nowrap}
+  .chart-legend .cl-name{color:var(--ink); white-space:nowrap; flex:1 0 auto}
+  .chart-legend .cl-val{min-width:78px; text-align:right; padding-left:10px; color:var(--muted); font-variant-numeric:tabular-nums; flex:0 0 auto; font-size:10.5px; white-space:nowrap}
 
   .note{font-size:11.5px; color:var(--muted); margin-top:10px}
   .foot{margin-top:26px; font-size:11.5px; color:var(--muted); border-top:1px solid var(--border); padding-top:12px}
